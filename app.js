@@ -117,7 +117,9 @@ const I={
  doc:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="5.5" y="3.5" width="13" height="17" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M9 8.5h6M9 12.5h6M9 16.5h3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
  check:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="m8.5 12.5 2.5 2.5 4.5-5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  gear:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2.6M12 18.4V21M3 12h2.6M18.4 12H21M5.6 5.6l1.9 1.9M16.5 16.5l1.9 1.9M18.4 5.6l-1.9 1.9M7.5 16.5l-1.9 1.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
- bell:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2.5H4.5L6 16z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 21a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+ bell:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2.5H4.5L6 16z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 21a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+ users:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8.5" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.3" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 14.5c2.2 0 3.7 1.2 4.2 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+ flag:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M5.5 21V4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.5 4.5c2-1.2 4-1.2 6 0s4 1.2 6.5 0V13c-2.5 1.2-4.5 1.2-6.5 0s-4-1.2-6 0" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
 };
 
 /* ---------- 성과 계산 (상태 전환 시각 — S-17) ---------- */
@@ -159,7 +161,7 @@ function render(){
   main.appendChild(bar);
  }
  const seg=r.split("/");
- const views={ home:viewHome, products:viewProducts, kb:viewKB, create:viewCreate, review:viewReview, stats:viewStats, dict:viewDict, alerts:viewAlerts, docs:viewDocs, draft:()=>viewDraft(seg[1]), send:()=>viewSend(seg[1]), preview:()=>viewPreview(seg[1]), rvw:()=>viewReviewDetail(seg[1]) };
+ const views={ home:viewHome, products:viewProducts, kb:viewKB, create:viewCreate, review:viewReview, stats:viewStats, dict:viewDict, alerts:viewAlerts, docs:viewDocs, buyers:viewBuyers, steps:viewSteps, setup:viewSetup, draft:()=>viewDraft(seg[1]), send:()=>viewSend(seg[1]), preview:()=>viewPreview(seg[1]), rvw:()=>viewReviewDetail(seg[1]) };
  const v=(views[seg[0]]||viewHome)();
  v.classList.add("fade-in");
  main.appendChild(v);
@@ -184,6 +186,10 @@ function sidebar(r){
   b.onclick=()=>go(it[0]); nav.appendChild(b);
  });
  const bottom=sb.querySelector(".bottom");
+ const by=h('<button class="sb-item'+(r==="buyers"?" active":"")+'">'+I.users+'<span>바이어</span></button>');
+ by.onclick=()=>go("buyers"); bottom.appendChild(by);
+ const st=h('<button class="sb-item'+(r==="steps"?" active":"")+'">'+I.flag+'<span>수출 절차</span></button>');
+ st.onclick=()=>go("steps"); bottom.appendChild(st);
  const g=h('<button class="sb-item'+(r==="dict"?" active":"")+'">'+I.gear+'<span>사전·설정</span></button>');
  g.onclick=()=>go("dict"); bottom.appendChild(g);
  const un=unreadCnt();
@@ -272,6 +278,20 @@ function viewHome(){
   el.onclick=()=>go(t[0]); tiles.appendChild(el);
  });
  v.appendChild(tiles);
+ // 시작 준비 진행 카드 (다 채우면 사라져요)
+ const su=setupStat();
+ if(su.done<5){
+  const sc=h('<div class="card" style="margin-bottom:18px;cursor:pointer;display:flex;align-items:center;gap:14px"><div style="flex-shrink:0;width:46px;height:46px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--brand)">'+su.done+'/5</div><div class="grow"><b style="font-size:14px">실사용 시작 준비 — '+(5-su.done)+'가지 남았어요</b><p class="hint" style="margin:2px 0 0">'+esc(su.items.filter(i=>!i.ok).map(i=>i.t).slice(0,2).join(" · "))+(su.done<3?" 등":"")+'</p></div><span class="pill ai-tag" style="flex-shrink:0">이어서 하기</span></div>');
+  sc.onclick=()=>go("setup");
+  v.appendChild(sc);
+ }
+ // 서류 유효기한 경고 (60일 이내)
+ const expg=certsExpiring();
+ if(expg.length){
+  const ec=h('<div class="notice warn" style="margin-bottom:18px;cursor:pointer">📄 <b>'+esc(expg[0].name)+'</b> 유효기한이 '+(certDday(expg[0].exp)<0?"지났어요":certDday(expg[0].exp)+"일 남았어요")+(expg.length>1?' 외 '+(expg.length-1)+'건':"")+' — 갱신을 준비해요 (수출 절차 → 서류 보관함)</div>');
+  ec.onclick=()=>go("steps");
+  v.appendChild(ec);
+ }
  const pf=perfCalc();
  v.appendChild(h('<div class="promo"><div class="inner"><b>이번 달 현지화 시간 <em>절반으로 ↓</em></b><p>도입 전 28시간 → 목표 14시간 · 아낀 시간은 바이어 발굴에 (수치 예시)</p></div></div>'));
  v.appendChild(h('<div class="stats"><div class="cell"><b>'+pf.minutes+'분</b><span>자동 실측 누적</span></div><div class="div"></div><div class="cell"><b>'+pf.inProg+'건</b><span>진행 자료</span></div><div class="div"></div><div class="cell"><b>'+S.perf.contracts+'만원</b><span>분기 계약(예시)</span></div><div class="div"></div><div class="cell"><b>2개국</b><span>미국·베트남</span></div></div>'));
@@ -1040,8 +1060,17 @@ function viewSend(id){
  else{
   const b=h('<button class="btn vivid block">✓ 보냈어요로 기록하기</button>');
   b.onclick=()=>{
-   modal('<img class="mi" src="assets/ic-plane.png"><h3>바이어에게 보냈나요?</h3><p class="m-body">네를 누르면 발송됨으로 기록되고 성과에 잡혀요. 아직이라면 나중에 눌러도 돼요.</p><div class="m-btns"><button class="btn sub" onclick="closeModal()">아직이에요</button><button class="btn vivid" id="s-yes">네, 보냈어요</button></div>');
-   $("#s-yes").onclick=()=>{ statusTo(d,"sent"); notify("발송됨 — "+draftName(d),"sent","send/"+d.id); closeModal(); toast("발송됨으로 기록했어요"); render(); };
+   if(!S.buyers) S.buyers=[];
+   const bOpts='<option value="">기록 안 함</option>'+S.buyers.map(x=>'<option value="'+x.id+'">'+esc(x.name)+' ('+esc(x.stage)+')</option>').join("");
+   modal('<img class="mi" src="assets/ic-plane.png"><h3>바이어에게 보냈나요?</h3><p class="m-body">네를 누르면 발송됨으로 기록되고 성과에 잡혀요. 아직이라면 나중에 눌러도 돼요.</p>'+
+    '<div class="field"><label>어느 바이어에게 보냈나요 (선택)</label><select id="s-buyer">'+bOpts+'</select></div>'+
+    '<p class="hint" style="margin-bottom:10px">바이어 목록에 없으면 바이어 화면에서 먼저 기록해요 — 연락처는 적지 않아요</p>'+
+    '<div class="m-btns"><button class="btn sub" onclick="closeModal()">아직이에요</button><button class="btn vivid" id="s-yes">네, 보냈어요</button></div>');
+   $("#s-yes").onclick=()=>{
+    const bid=Number($("#s-buyer").value)||0;
+    if(bid){ const by=S.buyers.find(x=>x.id===bid); if(by){ d.buyerId=bid; d.buyerName=by.name; by.at=Date.now(); } }
+    statusTo(d,"sent"); notify("발송됨 — "+draftName(d)+(d.buyerName?" → "+d.buyerName:""),"sent","send/"+d.id); closeModal(); toast("발송됨으로 기록했어요"); render();
+   };
   };
   right.appendChild(b);
   right.appendChild(h('<p class="hint" style="margin-top:10px">체크하지 않으면 발송됨으로 기록되지 않아요</p>'));
@@ -1051,7 +1080,7 @@ function viewSend(id){
  if(sent.length){
   right.appendChild(h('<div class="sec-title" style="margin-top:18px">발송 기록</div>'));
   sent.slice().reverse().forEach(x=>{
-   const r=h('<div class="list-row click" style="padding:9px 4px"><span class="dot-s '+(x.replied?"ok":"wait")+'"></span><div class="t"><b style="font-size:13px">'+esc(draftName(x))+'</b><span>'+ago(x.history[x.history.length-1].at)+' · '+(x.replied?"회신 옴":"회신 대기")+'</span></div></div>');
+   const r=h('<div class="list-row click" style="padding:9px 4px"><span class="dot-s '+(x.replied?"ok":"wait")+'"></span><div class="t"><b style="font-size:13px">'+esc(draftName(x))+'</b><span>'+(x.buyerName?esc(x.buyerName)+" · ":"")+ago(x.history[x.history.length-1].at)+' · '+(x.replied?"회신 옴":"회신 대기")+'</span></div></div>');
    r.onclick=()=>go("send/"+x.id);
    right.appendChild(r);
   });
@@ -1199,6 +1228,183 @@ function viewAlerts(){
  v.appendChild(c);
  v.querySelector("#al-read").onclick=()=>{ S.log.forEach(l=>l.read=true); save(); render(); };
  return v;
+}
+
+/* ---------- 시작 준비 (실사용 체크) ---------- */
+function setupStat(){
+ if(!S.setup) S.setup={};
+ const items=[
+  { k:"srv", auto:true, ok:!!getSrv(), t:"여러 기기에서 같이 쓰기", d:"구글 시트 서버 연결 — 대표님·이사님·휴대폰이 같은 데이터를 봐요", goTo:"dict", btn:"설정에서 연결" },
+  { k:"ai", auto:true, ok:!!getKey(), t:"진짜 AI 연결", d:"API 키를 넣으면 작문류를 실제 Claude가 써요 (없어도 시뮬레이션으로 동작)", goTo:"dict", btn:"설정에서 키 넣기" },
+  { k:"spec", auto:false, ok:!!S.setup.spec, t:"제품 규격서 실측값 입력", d:"패킹·FOB·영양의 가정값을 실제 규격서 값으로 바꿔요", goTo:"products", btn:"제품 정보 열기" },
+  { k:"expert", auto:false, ok:!!S.setup.expert, t:"검수 전문가 확정", d:"식품 표시 전문가와 검수 일정·계약 시간을 확정해요", goTo:"dict", btn:"계정 관리 보기" },
+  { k:"factory", auto:false, ok:!!S.setup.factory, t:"공장 저장값 실측 확인", d:"MOQ·납기·컨테이너 적재 가정값을 공장 실측으로 바꿔요", goTo:"dict", btn:"저장값 보기" }
+ ];
+ return { items, done: items.filter(i=>i.ok).length };
+}
+function viewSetup(){
+ const v=h('<div></div>');
+ const st=setupStat();
+ v.appendChild(h('<div class="topbar"><div><h2 class="page">시작 준비</h2><p class="page-sub">실사용에 필요한 5가지 — 서버·AI 연결은 자동으로 확인돼요</p></div></div>'));
+ v.appendChild(h('<div class="card" style="margin-bottom:18px"><div class="sec-title">준비 '+st.done+' / 5</div><div class="progressbar" style="height:10px"><i style="width:'+(st.done*20)+'%;animation:none"></i></div>'+
+  (st.done===5?'<div class="notice ok" style="margin-top:12px"><b>실사용 준비가 끝났어요!</b><p>이제 매일 자료 만들기에서 시작하면 돼요</p></div>':'<p class="hint" style="margin-top:10px">순서는 상관없어요 — 하나씩 채우면 게이지가 차요. 가정값인 채로 써도 동작은 해요(숫자만 예시)</p>')+'</div>'));
+ const c=h('<div class="card"></div>');
+ st.items.forEach(it=>{
+  const row=h('<div class="list-row" style="align-items:center"></div>');
+  row.appendChild(h('<span class="pill" style="flex-shrink:0;'+(it.ok?"background:#E7F6EC;color:#1F5B3A":"background:#FDF1E7;color:#9A5B00")+'">'+(it.ok?"✓ 됐어요":(it.auto?"자동 확인":"할 일"))+'</span>'));
+  row.appendChild(h('<div class="t"><b>'+it.t+'</b><span>'+it.d+'</span></div>'));
+  const bb=h('<div style="display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap"></div>');
+  const g1=h('<button class="btn sub" style="padding:8px 12px">'+it.btn+'</button>'); g1.onclick=()=>go(it.goTo); bb.appendChild(g1);
+  if(!it.auto){
+   const tg=h('<button class="btn '+(it.ok?"ghost":"primary")+'" style="padding:8px 12px">'+(it.ok?"다시 할 일로":"됐어요 표시")+'</button>');
+   tg.onclick=()=>{ S.setup[it.k]=!it.ok; save(); toast(it.ok?"다시 할 일로 돌렸어요":"됐어요로 표시했어요 — 수고하셨어요!"); render(); };
+   bb.appendChild(tg);
+  }
+  row.appendChild(bb);
+  c.appendChild(row);
+ });
+ v.appendChild(c);
+ return v;
+}
+
+/* ---------- 바이어 관리 (개인정보 저장 안 함 — 회사 단위) ---------- */
+const BUYER_STAGES=["접촉","샘플","협상","계약"];
+function viewBuyers(){
+ if(!S.buyers) S.buyers=[];
+ const v=h('<div></div>');
+ const tb=h('<div class="topbar"><div><h2 class="page">바이어</h2><p class="page-sub">회사 단위로만 기록해요 — 담당자 이름·연락처는 적지 않아요 (개인정보 원칙)</p></div><div class="sp"></div><button class="btn primary" id="b-new">+ 바이어 기록</button></div>');
+ tb.querySelector("#b-new").onclick=()=>openBuyer(null);
+ v.appendChild(tb);
+ // 단계 요약
+ const sum=h('<div class="tiles" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px"></div>');
+ BUYER_STAGES.forEach(s=>{
+  const n=S.buyers.filter(b=>b.stage===s).length;
+  sum.appendChild(h('<div class="card" style="margin:0;text-align:center;padding:14px"><b style="font-size:22px;color:var(--brand)">'+n+'</b><p class="hint" style="margin:2px 0 0">'+s+'</p></div>'));
+ });
+ v.appendChild(sum);
+ const c=h('<div class="card"></div>');
+ if(S.buyers.length===0){
+  c.appendChild(h('<div style="text-align:center;padding:26px 0"><img src="assets/ic-box.png" style="width:64px;height:64px;border-radius:18px;margin:0 auto 10px"><b style="display:block">아직 기록한 바이어가 없어요</b><span class="hint">제안서·이메일을 보낸 회사를 기록하면 단계별로 관리돼요</span></div>'));
+ }
+ S.buyers.slice().reverse().forEach(b=>{
+  const idx=BUYER_STAGES.indexOf(b.stage);
+  const sentCnt=S.drafts.filter(d2=>d2.buyerId===b.id&&d2.status==="sent").length;
+  const row=h('<div class="list-row" style="align-items:center"><div class="t" style="cursor:pointer"><b>'+esc(b.name)+' <span class="pill ctr" style="margin-left:4px">'+esc(b.ctr)+'</span> <span class="pill ctr">'+esc(b.type)+'</span></b><span>'+(sentCnt?'보낸 자료 '+sentCnt+'건 · ':"")+esc(b.note||"메모 없음")+' · '+ago(b.at)+'</span></div><span class="pill" style="flex-shrink:0;'+(b.stage==="계약"?"background:#E7F6EC;color:#1F5B3A":"background:var(--bg)")+'">'+esc(b.stage)+'</span><div class="bb" style="display:flex;gap:8px;flex-shrink:0"></div></div>');
+  row.querySelector(".t").onclick=()=>openBuyer(b);
+  const bb=row.querySelector(".bb");
+  if(idx<BUYER_STAGES.length-1){
+   const nx=h('<button class="btn sub" style="padding:8px 12px">'+BUYER_STAGES[idx+1]+' 단계로 →</button>');
+   nx.onclick=()=>{
+    modal('<h3>단계를 올릴까요?</h3><p class="m-body">'+esc(b.name)+' — '+esc(b.stage)+' → <b>'+BUYER_STAGES[idx+1]+'</b></p><div class="m-btns"><button class="btn sub" onclick="closeModal()">아니요</button><button class="btn primary" id="bs-go">네, 올릴게요</button></div>');
+    $("#bs-go").onclick=()=>{ b.stage=BUYER_STAGES[idx+1]; b.at=Date.now(); notify("바이어 단계 — "+b.name+" → "+b.stage,"ok","buyers"); save(); closeModal(); toast("단계를 올렸어요"); render(); };
+   };
+   bb.appendChild(nx);
+  }
+  c.appendChild(row);
+ });
+ c.appendChild(h('<p class="hint" style="margin-top:10px">계약 단계가 되면 검수·성과의 분기 계약 금액에 직접 반영해요 · 발송 기록은 자료 화면에 남아요</p>'));
+ v.appendChild(c);
+ return v;
+}
+function openBuyer(b){
+ const isNew=!b;
+ modal('<h3>'+(isNew?"바이어 기록":"바이어 수정")+'</h3><p class="m-body">담당자 이름·이메일·전화는 적지 않아요 — 메일함에만 둬요 (개인정보 원칙)</p>'+
+  '<div class="field"><label>회사 이름</label><input id="bu-n" value="'+(b?esc(b.name):"")+'" placeholder="예: H마트 구매팀 (회사 단위)"></div>'+
+  '<div class="field"><label>나라</label><select id="bu-c"><option'+(b&&b.ctr==="미국"?" selected":"")+'>미국</option><option'+(b&&b.ctr==="베트남"?" selected":"")+'>베트남</option><option'+(b&&b.ctr==="기타"?" selected":"")+'>기타</option></select></div>'+
+  '<div class="field"><label>유형</label><select id="bu-t"><option'+(b&&b.type==="유통"?" selected":"")+'>유통</option><option'+(b&&b.type==="리테일"?" selected":"")+'>리테일</option><option'+(b&&b.type==="급식"?" selected":"")+'>급식</option></select></div>'+
+  '<div class="field"><label>단계</label><select id="bu-s">'+BUYER_STAGES.map(s=>'<option'+(b&&b.stage===s?" selected":"")+'>'+s+'</option>').join("")+'</select></div>'+
+  '<div class="field"><label>메모 (선택)</label><textarea id="bu-m" rows="2" placeholder="예: 11월 샘플 발송, 12월 중 회신 예정">'+(b?esc(b.note||""):"")+'</textarea></div>'+
+  '<div class="m-btns">'+(isNew?"":'<button class="btn danger-ghost" id="bu-del">지우기</button>')+'<button class="btn sub" onclick="closeModal()">취소</button><button class="btn primary" id="bu-go">'+(isNew?"기록":"저장")+'</button></div>');
+ $("#bu-go").onclick=()=>{
+  const name=$("#bu-n").value.trim(); if(!name){ toast("회사 이름을 적어 주세요", true); return; }
+  if(/@|010-|\d{3}-\d{3,4}-\d{4}/.test(name+$("#bu-m").value)){ toast("이메일·전화번호는 적지 않아요 (개인정보 원칙)", true); return; }
+  const data={ name, ctr:$("#bu-c").value, type:$("#bu-t").value, stage:$("#bu-s").value, note:$("#bu-m").value.trim(), at:Date.now() };
+  if(isNew){ S.buyers.push(Object.assign({id:Date.now()},data)); } else Object.assign(b,data);
+  save(); closeModal(); toast(isNew?"기록했어요":"저장했어요"); render();
+ };
+ const del=$("#bu-del");
+ if(del) del.onclick=()=>{
+  modal('<h3>지울까요?</h3><p class="m-body">'+esc(b.name)+' 기록이 지워져요. 되돌릴 수 없어요.</p><div class="m-btns"><button class="btn sub" onclick="closeModal()">아니요</button><button class="btn danger-ghost" id="bu-del2">네, 지울게요</button></div>');
+  $("#bu-del2").onclick=()=>{ S.buyers=S.buyers.filter(x=>x.id!==b.id); save(); closeModal(); toast("지웠어요"); render(); };
+ };
+}
+
+/* ---------- 수출 절차 체크리스트 ---------- */
+function viewSteps(){
+ if(!S.steps) S.steps={US:[],VN:[]};
+ const v=h('<div></div>');
+ v.appendChild(h('<div class="topbar"><div><h2 class="page">수출 절차</h2><p class="page-sub">나라별 일반 절차 — 한 번 끝낸 건 체크해 두면 다음 수출 때 빨라요</p></div></div>'));
+ const tabs=h('<div class="tabs"><button class="tab on" data-c="US">미국</button><button class="tab" data-c="VN">베트남</button></div>');
+ v.appendChild(tabs);
+ const body=h('<div></div>'); v.appendChild(body);
+ const paint=(ctr)=>{
+  body.innerHTML="";
+  const list=EXPORT_STEPS[ctr]; const done=S.steps[ctr]||[];
+  const c=h('<div class="card"><div class="sec-title">'+(ctr==="US"?"미국":"베트남")+' — '+done.length+' / '+list.length+' 단계 완료</div><div class="progressbar" style="height:8px;margin-bottom:14px"><i style="width:'+Math.round(done.length/list.length*100)+'%;animation:none"></i></div></div>');
+  list.forEach((s2,i)=>{
+   const ok=done.includes(i);
+   const row=h('<div class="list-row" style="align-items:center;cursor:pointer"><span class="chk" style="flex-shrink:0;width:26px;height:26px;border-radius:8px;border:2px solid '+(ok?"var(--brand)":"var(--border)")+';background:'+(ok?"var(--brand)":"transparent")+';color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px">'+(ok?"✓":"")+'</span><div class="t"><b style="'+(ok?"opacity:.55":"")+'">'+(i+1)+'. '+esc(s2.t)+'</b><span>'+esc(s2.d)+'</span></div><span class="pill ctr" style="flex-shrink:0">'+esc(s2.who)+'</span></div>');
+   row.onclick=()=>{ if(ok) S.steps[ctr]=done.filter(x=>x!==i); else S.steps[ctr]=done.concat([i]); save(); paint(ctr); };
+   c.appendChild(row);
+  });
+  c.appendChild(h('<div class="notice info" style="margin-top:12px"><b>일반 절차 안내예요</b><p>통관 결과를 미리 보장하지 않아요(운영 원칙). 최종 확정은 관세사·전문가와 해요 — 라벨 단계는 자료 만들기에서 처리돼요</p></div>'));
+  body.appendChild(c);
+ };
+ tabs.querySelectorAll(".tab").forEach(b2=>{ b2.onclick=()=>{ tabs.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b2)); paint(b2.dataset.c); }; });
+ paint("US");
+ // 회사 서류 보관함 — 바이어가 달라는 서류·유효기한 관리
+ v.appendChild(certsCard());
+ return v;
+}
+
+/* ---------- 회사 서류 보관함 (유효기한 경고) ---------- */
+function certsInit(){
+ if(!S.certs) S.certs=[
+  { id:1, name:"HACCP 인증서", where:"사무실 캐비닛 · 스캔본 구글 드라이브", exp:"2027-01-15", note:"유효기한은 가정값 — 실제 인증서로 바꿔요" },
+  { id:2, name:"사업자등록증", where:"스캔본 구글 드라이브", exp:"", note:"" },
+  { id:3, name:"스낵 제조 특허증", where:"사무실 캐비닛", exp:"", note:"" },
+  { id:4, name:"시험성적서 (최근)", where:"시험기관 발급본 — 메일함", exp:"", note:"바이어마다 요구 항목이 달라요" }
+ ];
+}
+function certDday(exp){
+ if(!exp) return null;
+ const d=Math.ceil((new Date(exp+"T00:00:00").getTime()-Date.now())/86400000);
+ return isNaN(d)?null:d;
+}
+function certsExpiring(){ certsInit(); return S.certs.filter(c=>{ const d=certDday(c.exp); return d!==null && d<=60; }); }
+function certsCard(){
+ certsInit();
+ const c=h('<div class="card" style="margin-top:18px"><div class="sec-title" style="display:flex;align-items:center"><span class="grow">회사 서류 보관함 — 바이어가 달라는 서류</span><button class="btn sub" id="ct-new" style="padding:8px 14px">+ 서류 기록</button></div><p class="hint" style="margin-bottom:8px">파일 자체는 저장하지 않아요 — 어디에 있는지와 유효기한만 기록해요. 기한이 다가오면 홈에 알려 드려요</p></div>');
+ S.certs.forEach(ct=>{
+  const dd=certDday(ct.exp);
+  const pill = dd===null ? '<span class="pill ctr" style="flex-shrink:0">기한 없음</span>'
+   : dd<0 ? '<span class="pill" style="flex-shrink:0;background:#FBEAE8;color:#A32C20">만료됨</span>'
+   : dd<=30 ? '<span class="pill" style="flex-shrink:0;background:#FBEAE8;color:#A32C20">D-'+dd+'</span>'
+   : dd<=60 ? '<span class="pill" style="flex-shrink:0;background:#FDF1E7;color:#9A5B00">D-'+dd+'</span>'
+   : '<span class="pill" style="flex-shrink:0;background:#E7F6EC;color:#1F5B3A">D-'+dd+'</span>';
+  const row=h('<div class="list-row click" style="align-items:center"><div class="t"><b>'+esc(ct.name)+'</b><span>'+esc(ct.where)+(ct.note?' · '+esc(ct.note):"")+'</span></div>'+pill+'</div>');
+  row.onclick=()=>openCert(ct);
+  c.appendChild(row);
+ });
+ c.querySelector("#ct-new").onclick=()=>openCert(null);
+ return c;
+}
+function openCert(ct){
+ const isNew=!ct;
+ modal('<h3>'+(isNew?"서류 기록":"서류 수정")+'</h3>'+
+  '<div class="field"><label>서류 이름</label><input id="ct-n" value="'+(ct?esc(ct.name):"")+'" placeholder="예: 할랄 인증서"></div>'+
+  '<div class="field"><label>어디에 있나요</label><input id="ct-w" value="'+(ct?esc(ct.where):"")+'" placeholder="예: 사무실 캐비닛, 드라이브 폴더 이름"></div>'+
+  '<div class="field"><label>유효기한 (없으면 비움)</label><input id="ct-e" type="date" value="'+(ct?esc(ct.exp||""):"")+'"></div>'+
+  '<div class="field"><label>메모 (선택)</label><input id="ct-m" value="'+(ct?esc(ct.note||""):"")+'"></div>'+
+  '<div class="m-btns">'+(isNew?"":'<button class="btn danger-ghost" id="ct-del">지우기</button>')+'<button class="btn sub" onclick="closeModal()">취소</button><button class="btn primary" id="ct-go">'+(isNew?"기록":"저장")+'</button></div>');
+ $("#ct-go").onclick=()=>{
+  const name=$("#ct-n").value.trim(); if(!name){ toast("서류 이름을 적어 주세요", true); return; }
+  const data={ name, where:$("#ct-w").value.trim(), exp:$("#ct-e").value, note:$("#ct-m").value.trim() };
+  if(isNew) S.certs.push(Object.assign({id:Date.now()},data)); else Object.assign(ct,data);
+  save(); closeModal(); toast(isNew?"기록했어요":"저장했어요"); render();
+ };
+ const del=$("#ct-del");
+ if(del) del.onclick=()=>{ S.certs=S.certs.filter(x=>x.id!==ct.id); save(); closeModal(); toast("지웠어요"); render(); };
 }
 
 /* ---------- 시작 ---------- */
