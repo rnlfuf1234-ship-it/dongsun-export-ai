@@ -186,6 +186,27 @@ function aiEmail(situation,p){
 /* 실제 AI 호출용 공통 규칙 (S-21) */
 const AI_SYSTEM = "You write export-business documents in English for Dongsun Food, a Korean rice-snack maker (HACCP certified, 8-country export record, supplies H Mart USA). Rules you must never break: (1) never claim health, medical or functional benefits; (2) never state whether customs clearance will succeed; (3) use ONLY the product facts and trade terms given to you — never invent numbers, certifications or claims; (4) keep a professional, warm B2B tone; (5) output plain text only, no markdown.";
 
+/* 수출 절차 체크리스트 — 일반 절차 안내(통관 보장 아님, 관세사·전문가와 확정) */
+const EXPORT_STEPS = {
+ US: [
+  { t:"FDA 식품시설 등록 (Food Facility Registration)", d:"제조·보관 시설을 FDA에 등록해요. 짝수 해 10~12월마다 갱신", who:"공장(대표)" },
+  { t:"미국 대리인(U.S. Agent) 지정", d:"해외 시설은 미국 안에 연락받을 대리인이 있어야 해요", who:"공장(대표)" },
+  { t:"수입자 FSVP 서류 제공", d:"미국 수입자가 해외공급자 검증(FSVP)을 해요 — 규격서·HACCP 서류를 이 도구에서 만들어 보내요", who:"우리+수입자" },
+  { t:"라벨 적합 확인 (FALCPA 9대 알레르겐·영양성분 FDA 형식)", d:"이 도구의 라벨 만들기 → 전문가 검수로 처리해요", who:"이 도구" },
+  { t:"사전 통지 (Prior Notice)", d:"선적 전에 FDA에 전자 통지 — 보통 포워더·관세사가 처리해요", who:"관세사·포워더" },
+  { t:"선적 서류 준비 (CI·PL·원산지증명)", d:"상업송장·패킹리스트 — 패킹 숫자는 제품 규격서 값에서", who:"우리+포워더" },
+  { t:"통관·검사 대응", d:"결과는 FDA·세관이 판단해요 — 이 도구는 통관 여부를 미리 말하지 않아요", who:"관세사" }
+ ],
+ VN: [
+  { t:"자가공시 준비 (시행령 43/2017)", d:"베트남은 수입자가 식품안전 자가공시를 해요 — 성분·규격 서류를 우리가 제공", who:"수입자+우리" },
+  { t:"시험성적서 준비", d:"수입자가 요구하는 성분·미생물 시험 항목 확인 후 공인기관 시험", who:"공장(대표)" },
+  { t:"라벨 적합 확인 (43/2017 · 보조라벨 · dd/mm/yyyy)", d:"베트남어 보조라벨 포함 — 이 도구의 라벨 만들기로 처리해요", who:"이 도구" },
+  { t:"한-베 FTA 원산지증명(C/O) 준비", d:"관세 혜택을 받으려면 원산지증명 — 상공회의소·세관 발급", who:"우리+관세사" },
+  { t:"선적 서류 준비 (CI·PL)", d:"상업송장·패킹리스트 — 거래 조건은 공장 저장값에서", who:"우리+포워더" },
+  { t:"검역·통관 대응", d:"수입자·관세사가 진행 — 결과를 미리 보장하지 않아요", who:"수입자·관세사" }
+ ]
+};
+
 /* "AI" 답장 생성 — 유형 분류 + 금지표현 차단 */
 function aiReply(text){
  const t = text.toLowerCase();
