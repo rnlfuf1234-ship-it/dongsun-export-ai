@@ -22,7 +22,44 @@ function defaultState(){
  };
 }
 function load(){ try{ const raw=localStorage.getItem(KEY); S = raw? JSON.parse(raw): defaultState(); if(!S.v||S.v<2) S=defaultState(); }catch(e){ S=defaultState(); } }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(){ S.upAt=Date.now(); try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} schedPush(); }
+function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+
+/* ---------- 구글 시트 서버 동기화 (선택) ---------- */
+const getSrv=()=>{ try{ return JSON.parse(localStorage.getItem("dsx_srv")||"null"); }catch(e){ return null; } };
+function setSrv(o){ try{ if(o) localStorage.setItem("dsx_srv",JSON.stringify(o)); else localStorage.removeItem("dsx_srv"); }catch(e){} }
+let pushTimer=null;
+function schedPush(){ if(!getSrv()) return; clearTimeout(pushTimer); pushTimer=setTimeout(()=>srvPush(false), 1500); }
+function syncBody(){ const c=Object.assign({},S); delete c.user; delete c.guideSeen; return c; }
+async function srvPull(manual){
+ const sv=getSrv(); if(!sv) return false;
+ try{
+  const r=await fetch(sv.url+"?token="+encodeURIComponent(sv.token),{redirect:"follow"});
+  const j=await r.json();
+  if(!j.ok) throw new Error(j.error||"server");
+  if(j.empty){ if(manual) toast("서버가 아직 비어 있어요 — '지금 보내기'를 먼저 눌러요"); return true; }
+  if((j.upAt||0)>(S.upAt||0)){
+   const ns=JSON.parse(j.state);
+   ns.user=S.user; ns.guideSeen=S.guideSeen;
+   S=ns; saveLocal();
+   if(manual) toast("서버에서 받아왔어요"); render();
+  }
+  else if(manual) toast("이미 최신이에요");
+  return true;
+ }catch(e){ if(manual) toast("받아오기 실패 — 주소·암호를 확인해 주세요", true); return false; }
+}
+async function srvPush(manual){
+ const sv=getSrv(); if(!sv) return;
+ try{
+  const r=await fetch(sv.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow",
+   body:JSON.stringify({ token:sv.token, upAt:S.upAt||Date.now(), state:JSON.stringify(syncBody()) })});
+  const j=await r.json();
+  if(j.ok){ if(manual) toast("서버에 저장했어요"); }
+  else if(j.error==="older"){ toast("다른 기기에서 더 새 내용을 저장했어요 — 설정에서 '지금 받아오기'를 눌러요", true); }
+  else if(j.error==="token"){ toast("서버 암호가 달라요 — 설정에서 확인해 주세요", true); }
+  else throw new Error(j.error);
+ }catch(e){ if(manual) toast("서버 저장 실패 — 인터넷·주소를 확인해 주세요", true); }
+}
 load();
 
 /* ---------- 유틸 ---------- */
@@ -1038,10 +1075,52 @@ function viewDict(){
  if(getKey()){ aic.querySelector("#ak-off").onclick=()=>{ setKey(""); toast("연결을 해제했어요 — 시뮬레이션으로 돌아가요"); render(); }; }
  else{ aic.querySelector("#ak-on").onclick=()=>{ const k=aic.querySelector("#ak-in").value.trim(); if(k.indexOf("sk-ant")!==0){ toast("sk-ant로 시작하는 키를 넣어 주세요", true); return; } setKey(k); toast("연결했어요 — 이제 작문류는 진짜 AI가 써요"); render(); }; }
  v.appendChild(aic);
+ // 여러 기기에서 같이 쓰기 (구글 시트 서버)
+ const sv=getSrv();
+ const svc=h('<div class="card" style="margin-bottom:18px"><div class="sec-title" style="display:flex;align-items:center;gap:8px"><span class="grow">여러 기기에서 같이 쓰기 (구글 시트 서버)</span>'+(sv?'<span class="pill ai-tag">연결됨</span>':'<span class="pill ctr">안 붙임</span>')+'</div>'+
+  '<p class="hint" style="margin-bottom:10px">구글 시트 하나를 서버로 써요 — 대표님·이사님 PC, 휴대폰이 같은 데이터를 봐요. 저장하면 1~2초 뒤 서버에 올라가고, 열 때마다 서버에서 받아와요. 동시에 고치면 나중에 저장한 쪽이 남아요(마지막 저장 우선).</p>'+
+  (sv
+   ? '<p class="hint" style="margin-bottom:10px">연결 주소: '+esc(sv.url.slice(0,46))+'…</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="sv-pull">지금 받아오기</button><button class="btn ghost" id="sv-push">지금 보내기</button><button class="btn ghost" id="sv-off">연결 해제</button></div>'
+   : '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" id="sv-how">설치 방법 보기 (5분)</button></div>'+
+     '<div class="field"><label>웹 앱 URL (https://script.google.com/macros/s/…/exec)</label><input id="sv-url" placeholder="설치 5단계에서 복사한 주소"></div>'+
+     '<div class="field"><label>암호 (서버 코드의 SECRET과 같게)</label><input id="sv-tk" type="password"></div>'+
+     '<button class="btn ai" id="sv-on">연결 테스트 후 저장</button>')+
+  '</div>');
+ if(sv){
+  svc.querySelector("#sv-pull").onclick=()=>srvPull(true);
+  svc.querySelector("#sv-push").onclick=()=>srvPush(true);
+  svc.querySelector("#sv-off").onclick=()=>{ setSrv(null); toast("연결을 해제했어요 — 이 브라우저에만 저장돼요"); render(); };
+ } else {
+  svc.querySelector("#sv-how").onclick=async()=>{
+   let code="";
+   try{ code=await (await fetch("tools/sheet-server.gs")).text(); }catch(e){}
+   modal('<h3>구글 시트 서버 설치 (5분)</h3><p class="m-body">'+
+    '① <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a>로 새 구글 시트를 만들어요<br>'+
+    '② 시트 메뉴 <b>확장 프로그램 → Apps Script</b>를 열어요<br>'+
+    '③ 편집기 내용을 지우고 아래 <b>서버 코드 복사</b>를 눌러 붙여 넣어요<br>'+
+    '④ 코드 맨 위 <b>SECRET 암호</b>를 우리만 아는 말로 바꿔요<br>'+
+    '⑤ <b>배포 → 새 배포 → 웹 앱</b> (실행: 나 · 액세스: 모든 사용자) → 나온 URL을 복사해요<br>'+
+    '⑥ 이 카드에 URL과 암호를 넣고 <b>연결 테스트</b> — 끝</p>'+
+    '<div class="m-btns"><button class="btn sub" onclick="closeModal()">닫기</button><button class="btn primary" id="gs-copy">서버 코드 복사</button></div>');
+   $("#gs-copy").onclick=()=>{ if(!code){ toast("코드를 못 읽었어요 — tools/sheet-server.gs 파일을 열어 복사해 주세요", true); return; } navigator.clipboard&&navigator.clipboard.writeText(code); toast("서버 코드가 복사됐어요 — Apps Script에 붙여 넣어요"); };
+  };
+  svc.querySelector("#sv-on").onclick=async()=>{
+   const url=svc.querySelector("#sv-url").value.trim(), tk=svc.querySelector("#sv-tk").value.trim();
+   if(url.indexOf("https://script.google.com/")!==0 || url.indexOf("/exec")<0){ toast("script.google.com으로 시작하고 /exec로 끝나는 주소를 넣어 주세요", true); return; }
+   if(!tk){ toast("암호를 넣어 주세요", true); return; }
+   modal('<h3>연결을 확인하고 있어요</h3><div class="progressbar"><i></i></div>');
+   setSrv({url,token:tk});
+   const ok=await srvPull(false);
+   closeModal();
+   if(ok){ toast("연결됐어요 — 이제 저장하면 서버에도 올라가요"); srvPush(false); render(); }
+   else{ setSrv(null); toast("연결 실패 — URL·암호·배포(액세스: 모든 사용자)를 확인해 주세요", true); }
+  };
+ }
+ v.appendChild(svc);
  // 진짜 사용을 위한 다음 단계
  v.appendChild(h('<div class="card" style="margin-bottom:18px"><div class="sec-title">진짜 사용을 위한 다음 단계</div>'+
   '<div class="list-row"><span class="pill ai-tag">지금 가능</span><div class="t"><b>진짜 AI 생성</b><span>위에 API 키만 넣으면 바로 — 설치 없음</span></div></div>'+
-  '<div class="list-row"><span class="pill ctr">다음 작업</span><div class="t"><b>여러 사람·여러 기기에서 같이 쓰기</b><span>지금은 이 브라우저에만 저장돼요. 구글 시트를 서버로 붙이면 돼요(요청 주시면 작업)</span></div></div>'+
+  '<div class="list-row"><span class="pill ai-tag">지금 가능</span><div class="t"><b>여러 사람·여러 기기에서 같이 쓰기</b><span>위 카드에서 구글 시트 서버 설치 5분이면 돼요</span></div></div>'+
   '<div class="list-row"><span class="pill ctr">계약 필요</span><div class="t"><b>메일 자동 발송·알림톡</b><span>발신 도메인·카카오 채널 등록이 필요해서 지금은 복사→직접 발송 방식이에요</span></div></div></div>'));
  const c=h('<div class="card" style="margin-bottom:18px"><div class="sec-title">성분 사전 — 표기를 누르면 수정돼요</div><table class="tbl"><tr><th>한글</th><th>영문 고정 표기</th><th>알레르겐</th></tr></table></div>');
  const tb=c.querySelector("table");
@@ -1126,3 +1205,4 @@ function viewAlerts(){
 window.go=go; window.toast=toast; window.closeModal=closeModal;
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
 render();
+if(getSrv()) srvPull(false); // 서버가 연결돼 있으면 열 때 한 번 받아와요 (더 새것일 때만 적용)
