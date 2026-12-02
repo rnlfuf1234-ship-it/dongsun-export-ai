@@ -154,6 +154,38 @@ function aiDetailPage(product){
  ];
 }
 
+/* "AI" 제품소개(1장) — 문안틀 ① */
+function aiIntro(p){
+ const oz=(p.weight*0.03527).toFixed(1);
+ return "PRODUCT INTRODUCTION — "+p.en+"\n\n"
+ +"Upcycled rice snack from Jinan, Korea, made on a 90% automated HACCP-certified line.\n\n"
+ +"- Net Wt: "+oz+" oz ("+p.weight+" g) · Shelf life "+p.life+" months\n"
+ +"- Ingredients: "+p.ing.length+" items, rice-based ("+p.ing[0].pct+"% "+p.ing[0].ko+")\n"
+ +"- Packing: "+(p.pack||"-")+" · Carton "+(p.perCarton||20)+" ea\n"
+ +"- Certifications: HACCP · Snack manufacturing patent\n"
+ +"- Export record: 8 countries incl. H Mart (USA)\n\n"
+ +"We turn rice by-products into snacks people love — less waste, same authentic taste of Korean nurungji.";
+}
+/* "AI" 바이어 제안서 — 문안틀 ③ */
+function aiProposal(p,buyer){
+ const who = buyer==="리테일"?"retail chains":buyer==="급식"?"food service and institutional catering":"distributors";
+ return "PARTNERSHIP PROPOSAL — Dongsun Food Co., Ltd.\n\n"
+ +"For: "+who+"\n\n"
+ +"1. The problem your shelf has — imported rice snacks with long ingredient lists.\n"
+ +"2. Our answer — "+p.en+": clean label, upcycled Korean rice, HACCP line producing 3 tons daily.\n"
+ +"3. Proven — exported to 8 countries, currently supplying H Mart (USA).\n"
+ +"4. Terms — MOQ "+SEED.factory.moq+", lead time "+SEED.factory.lead+", "+SEED.factory.incoterm+", FOB USD "+(p.fob||"-")+"/unit.\n\n"
+ +"Samples and full specifications are ready. We reply within 24 hours.";
+}
+/* "AI" 이메일 — 문안틀 ④ (상황별) */
+function aiEmail(situation,p){
+ if(situation==="첫 인사") return "Subject: Introducing "+p.en+" — Korean upcycled rice snack\n\nDear buyer,\n\nWe are Dongsun Food from Jinan, Korea — a HACCP-certified maker of rice snacks exported to 8 countries including H Mart (USA).\n\nMay we send you a sample of "+p.en+"? Full specifications are attached.\n\nBest regards,\nDongsun Food Export Team";
+ if(situation==="샘플 안내") return "Subject: Your "+p.en+" samples are on the way\n\nDear buyer,\n\nThank you for your interest. Your samples ("+(p.pack||"standard pack")+") will be dispatched within 5 business days with full specification sheets.\n\nWe look forward to your feedback.\n\nBest regards,\nDongsun Food Export Team";
+ return "Subject: Following up — "+p.en+"\n\nDear buyer,\n\nJust following up on our previous message about "+p.en+". Samples and documents are ready whenever you are — we reply within 24 hours.\n\nBest regards,\nDongsun Food Export Team";
+}
+/* 실제 AI 호출용 공통 규칙 (S-21) */
+const AI_SYSTEM = "You write export-business documents in English for Dongsun Food, a Korean rice-snack maker (HACCP certified, 8-country export record, supplies H Mart USA). Rules you must never break: (1) never claim health, medical or functional benefits; (2) never state whether customs clearance will succeed; (3) use ONLY the product facts and trade terms given to you — never invent numbers, certifications or claims; (4) keep a professional, warm B2B tone; (5) output plain text only, no markdown.";
+
 /* "AI" 답장 생성 — 유형 분류 + 금지표현 차단 */
 function aiReply(text){
  const t = text.toLowerCase();
