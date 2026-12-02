@@ -44,8 +44,32 @@ function pillOf(st){ const x=ST_LABEL[st]; return '<span class="pill '+x[1]+'">'
 function draftName(d){ const p=product(d.productId);
  if(d.kind==="label") return (d.ctr==="US"?"미국":"베트남")+" 라벨 — "+(p?p.name:"");
  if(d.kind==="detail") return "영문 상세페이지 — "+(p?p.name:"");
+ if(d.kind==="intro") return "제품소개 1장 — "+(p?p.name:"");
+ if(d.kind==="proposal") return "바이어 제안서("+(d.buyer||"유통")+") — "+(p?p.name:"");
+ if(d.kind==="email") return "이메일("+(d.situ||"첫 인사")+") — "+(p?p.name:"");
  return "바이어 답장 — "+(d.from||"문의"); }
-function draftThumb(d){ return d.kind==="label"?"assets/hero-snack.png": d.kind==="detail"?"assets/ic-doc.png":"assets/ic-plane.png"; }
+function draftThumb(d){ return d.kind==="label"?"assets/hero-snack.png": d.kind==="detail"?"assets/ic-doc.png": d.kind==="intro"?"assets/ic-book.png": d.kind==="proposal"?"assets/ic-box.png":"assets/ic-plane.png"; }
+
+/* ---------- 진짜 AI 연결 (선택, 키는 이 브라우저에만 저장 · 백업에 안 들어감) ---------- */
+const getKey=()=>{ try{ return localStorage.getItem("dsx_key")||""; }catch(e){ return ""; } };
+function setKey(k){ try{ if(k) localStorage.setItem("dsx_key",k); else localStorage.removeItem("dsx_key"); }catch(e){} }
+function scrub(t){ const blocked=[]; SEED.forbidden.forEach(w=>{ const re=new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi"); if(re.test(t)){ blocked.push(w); t=t.replace(re,""); } }); return { t:t.replace(/ {2,}/g," "), blocked }; }
+async function genText(simText, usr){
+ const key=getKey();
+ if(key){
+  try{
+   const r=await fetch("https://api.anthropic.com/v1/messages",{ method:"POST",
+    headers:{ "content-type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true" },
+    body:JSON.stringify({ model:"claude-haiku-5-5", max_tokens:800, system:AI_SYSTEM, messages:[{role:"user",content:usr}] }) });
+   const j=await r.json();
+   if(j && j.content && j.content[0] && j.content[0].text){ const s=scrub(j.content[0].text.trim()); return { text:s.t, real:true, blocked:s.blocked }; }
+  }catch(e){}
+  toast("AI 연결이 안 돼 시뮬레이션으로 만들었어요", true);
+ }
+ return { text:simText, real:false, blocked:[] };
+}
+function aiPill(){ return getKey() ? '<span class="pill ai-tag">진짜 AI 연결됨</span>' : '<span class="pill ctr">시뮬레이션</span>'; }
+function genModal(title,sub){ modal('<h3>'+(getKey()?"Claude가 쓰고 있어요":title)+'</h3><p class="m-body">'+(getKey()?"진짜 AI 생성 — 몇 초 걸려요":sub)+'</p><div class="progressbar"><i></i></div>'); }
 function unreadCnt(){ return S.log.filter(l=>!l.read).length; }
 
 /* ---------- 아이콘(선) ---------- */
@@ -248,7 +272,7 @@ function viewDocs(){
  let cur="all";
  const paint=()=>{
   tabs.innerHTML=""; list.innerHTML="";
-  const groups=[["all","전체 "+S.drafts.length],["prog","진행 중 "+S.drafts.filter(d=>d.status!=="sent").length],["sent","발송됨 "+S.drafts.filter(d=>d.status==="sent").length],["label","라벨"],["detail","상세페이지"],["reply","답장"]];
+  const groups=[["all","전체 "+S.drafts.length],["prog","진행 중 "+S.drafts.filter(d=>d.status!=="sent").length],["sent","발송됨 "+S.drafts.filter(d=>d.status==="sent").length],["label","라벨"],["detail","상세페이지"],["intro","소개"],["proposal","제안서"],["email","이메일"],["reply","답장"]];
   groups.forEach(g=>{
    const b=h('<button class="tab'+(cur===g[0]?" on":"")+'">'+g[1]+'</button>');
    b.onclick=()=>{cur=g[0];paint();};
@@ -453,12 +477,39 @@ function viewKB(){
 /* ---------- 자료 만들기 ---------- */
 function viewCreate(){
  const v=h('<div></div>');
- v.appendChild(h('<div class="topbar"><div><h2 class="page">자료 만들기</h2><p class="page-sub">AI는 검색·초안까지 — 근거 없는 문장은 쓰지 않아요</p></div></div>'));
  const inqAll=SEED.inquiries.concat(S.inqExtra||[]);
- const tabs=h('<div class="tabs"><button class="tab on" data-t="label">라벨 표기 초안</button><button class="tab" data-t="detail">영문 상세페이지</button><button class="tab" data-t="reply">바이어 답장</button><button class="tab" data-t="inbox">받은 문의함 '+inqAll.length+'</button></div>');
- v.appendChild(tabs);
+ v.appendChild(h('<div class="topbar"><div><h2 class="page">자료 만들기</h2><p class="page-sub">문안틀 6종 전부 — AI는 검색·초안까지, 근거 없는 문장은 쓰지 않아요</p></div><div class="sp"></div>'+aiPill()+'</div>'));
  const body=h('<div></div>'); v.appendChild(body);
  const opts=S.products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("");
+ const factsOf=(p)=>{ const f=SEED.factory; const oz=(p.weight*0.03527).toFixed(1);
+  return "Product: "+p.en+"; Net Wt "+oz+" oz ("+p.weight+" g); shelf life "+p.life+" months; packing "+(p.pack||"standard pouch")+"; carton "+(p.perCarton||20)+" ea; FOB USD "+(p.fob||"-")+"/unit; MOQ "+f.moq+"; lead time "+f.lead+"; incoterm "+f.incoterm+"; certifications: HACCP, snack manufacturing patent; export record: 8 countries incl. H Mart (USA)."; };
+ const mkTextDraft=(kind,extra,g)=>{
+  const d=Object.assign({ id:S.seq++, kind, reply:g.text, real:g.real, history:[{st:"draft",at:Date.now()},{st:"ok",at:Date.now()}], status:"ok" },extra);
+  S.drafts.push(d); notify("초안 완성 — "+draftName(d),"ai","send/"+d.id); save(); closeModal(); go("send/"+d.id);
+ };
+ const backBtn=()=>{ const b=h('<div style="margin-bottom:14px"><button class="btn sub" style="padding:8px 14px">← 종류 고르기</button></div>'); b.querySelector("button").onclick=()=>paintHome(); return b; };
+ const KINDS=[
+  {k:"label", img:"hero-snack", n:"수출 라벨 표기", d:"미국·베트남 규정 근거 병기 · 검수 필수", tag:"문안틀 ⑤⑥"},
+  {k:"detail", img:"ic-doc", n:"영문 상세페이지", d:"블록 6종 · 숫자는 규격서 값만", tag:"문안틀 ②"},
+  {k:"intro", img:"ic-book", n:"제품소개 1장", d:"첨부하기 좋은 영문 한 장 소개", tag:"문안틀 ①"},
+  {k:"proposal", img:"ic-box", n:"바이어 제안서", d:"리테일·유통·급식에 맞춰 써요", tag:"문안틀 ③"},
+  {k:"email", img:"ic-plane", n:"바이어 이메일", d:"첫 인사 · 샘플 안내 · 후속", tag:"문안틀 ④"},
+  {k:"reply", img:"ic-check", n:"Q&A 답장", d:"문의 붙여넣기 → 유형 분류 · 통관 질문은 차단", tag:"받은 문의 "+inqAll.length+"건"}
+ ];
+ const paintHome=()=>{
+  body.innerHTML="";
+  const g=h('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px"></div>');
+  KINDS.forEach(x=>{
+   const c=h('<div class="card" style="cursor:pointer;margin:0"><img src="assets/'+x.img+'.png" style="width:52px;height:52px;border-radius:14px;object-fit:cover;margin-bottom:10px"><div class="sec-title" style="margin:0 0 4px">'+x.n+'</div><p class="hint" style="margin:0 0 10px">'+x.d+'</p><span class="pill ctr">'+x.tag+'</span></div>');
+   c.onclick=()=>paint(x.k);
+   g.appendChild(c);
+  });
+  body.appendChild(g);
+  const ib=h('<div class="card" style="margin-top:14px;cursor:pointer;display:flex;align-items:center;gap:12px"><img src="assets/ic-check.png" style="width:36px;height:36px;border-radius:10px"><div class="grow"><b style="font-size:14px">받은 문의함 '+inqAll.length+'건</b><p class="hint" style="margin:0">유형은 자동 분류 — 눌러서 바로 답장을 만들어요</p></div><span class="pill ai-tag">보기</span></div>');
+  ib.onclick=()=>paint("inbox");
+  body.appendChild(ib);
+  if(!getKey()) body.appendChild(h('<p class="hint" style="margin-top:12px">지금은 시뮬레이션 모드예요 — 설정에서 Anthropic API 키를 넣으면 작문류(소개·제안서·이메일·답장)가 진짜 AI로 생성돼요. 라벨 숫자는 원칙대로 규격서 값만 써요.</p>'));
+ };
  const paintLabel=()=>{
   body.innerHTML="";
   const c=h('<div class="card" style="max-width:520px"><div class="sec-title">재료 고르기</div>\
@@ -482,13 +533,23 @@ function viewCreate(){
    <div class="field"><label>제품</label><select id="dt-p">'+opts+'</select></div>\
    <p class="hint" style="margin-bottom:12px">AI가 글을 쓰는 건 소개·스토리 2블록뿐이에요. 스펙·패킹·조건은 저장된 값을 끼워 넣어요</p>\
    <button class="btn ai block" id="dt-go">✦ 블록으로 만들기</button></div>');
-  c.querySelector("#dt-go").onclick=()=>{
+  c.querySelector("#dt-go").onclick=async()=>{
    const p=product(Number(c.querySelector("#dt-p").value));
-   modal('<h3>블록을 채우고 있어요</h3><p class="m-body">문안틀 ② 순서 그대로 — 숫자는 저장값에서</p><div class="progressbar"><i></i></div>');
+   genModal("블록을 채우고 있어요","문안틀 ② 순서 그대로 — 숫자는 저장값에서");
+   const fields=aiDetailPage(p).map(b=>({k:b.k,v:b.v,tag:b.tag,regs:[],from:b.from,note:b.note}));
+   let real=false;
+   if(getKey()){
+    const g=await genText("", "Write two short paragraphs for an export product detail page. "+factsOf(p)+" Label them exactly 'OVERVIEW:' (max 40 words — what the product is) and 'STORY:' (max 40 words — brand story: upcycling rice by-products from Jinan, Korea into snacks). Plain text only.");
+    if(g.real){
+     const mo=g.text.match(/OVERVIEW:\s*([\s\S]*?)(?=STORY:|$)/i), ms=g.text.match(/STORY:\s*([\s\S]*)$/i);
+     fields.forEach(b=>{ if(b.from==="ai"){ if(b.k==="Overview"&&mo&&mo[1].trim()) b.v=mo[1].trim(); if(b.k==="Our Story"&&ms&&ms[1].trim()) b.v=ms[1].trim(); b.tag="AI 작문(Claude)"; } });
+     real=true;
+    }
+   }
    setTimeout(()=>{
-    const d={ id:S.seq++, kind:"detail", productId:p.id, ctr:"US", fields:aiDetailPage(p).map(b=>({k:b.k,v:b.v,tag:b.tag,regs:[],from:b.from,note:b.note})), history:[{st:"draft",at:Date.now()}], status:"draft" };
+    const d={ id:S.seq++, kind:"detail", productId:p.id, ctr:"US", real, fields, history:[{st:"draft",at:Date.now()}], status:"draft" };
     S.drafts.push(d); notify("상세페이지 블록 완성 — "+draftName(d),"ai","draft/"+d.id); save(); closeModal(); go("draft/"+d.id);
-   },1200);
+   }, real?200:1200);
   };
   body.appendChild(c);
  };
@@ -506,28 +567,34 @@ function viewCreate(){
    s.onclick=()=>{ c.querySelector("#r-q").value=q.text; };
    c.querySelector("#r-samples").appendChild(s);
   });
-  c.querySelector("#r-go").onclick=()=>{
+  c.querySelector("#r-go").onclick=async()=>{
    const q=c.querySelector("#r-q").value.trim(); if(!q){ toast("문의 내용을 넣어 주세요", true); return; }
-   modal('<h3>초안을 만들고 있어요</h3><p class="m-body">문의 유형을 나누고 문안틀을 고르는 중…</p><div class="progressbar"><i></i></div>');
+   genModal("초안을 만들고 있어요","문의 유형을 나누고 문안틀을 고르는 중…");
+   const r=aiReply(q);
+   let reply=r.reply, blocked=r.blocked, real=false;
+   if(!r.blockedAll && getKey()){
+    const f=SEED.factory;
+    const g=await genText(r.reply, "A buyer sent this inquiry: \""+q+"\". Write a reply email body (no subject line) from Dongsun Food. Trade terms you may quote: MOQ "+f.moq+", lead time "+f.lead+", "+f.incoterm+". Company facts: HACCP-certified Korean rice-snack maker in Jinan, 8-country export record incl. H Mart (USA). If the inquiry asks about customs clearance or import approval, say a specialist will follow up — never predict the outcome.");
+    reply=g.text; blocked=r.blocked.concat(g.blocked); real=g.real;
+   }
    setTimeout(()=>{
     closeModal();
-    const r=aiReply(q);
     const out=c.querySelector("#r-out");
-    let htm='<div class="sec-title">AI 초안 <span class="pill ai-tag">유형: '+esc(r.type)+'</span></div>';
+    let htm='<div class="sec-title">AI 초안 <span class="pill ai-tag">유형: '+esc(r.type)+'</span>'+(real?' <span class="pill ai-tag">Claude 생성</span>':"")+'</div>';
     if(r.blockedAll){ htm+='<div class="notice danger"><b>통관 질의 — AI 생성 차단</b><p>'+esc(r.reply)+'</p></div>'; }
     else{
-     htm+='<p style="background:var(--bg);border-radius:10px;padding:14px">'+esc(r.reply)+'</p>';
-     if(r.blocked.length) htm+='<div class="notice danger" style="margin-top:10px"><b>금지표현 '+r.blocked.length+'건을 지웠어요</b><p>'+r.blocked.map(esc).join(", ")+' — 효능 표현(표시·광고법)</p></div>';
+     htm+='<p style="background:var(--bg);border-radius:10px;padding:14px;white-space:pre-wrap">'+esc(reply)+'</p>';
+     if(blocked.length) htm+='<div class="notice danger" style="margin-top:10px"><b>금지표현 '+blocked.length+'건을 지웠어요</b><p>'+blocked.map(esc).join(", ")+' — 효능 표현(표시·광고법)</p></div>';
      htm+='<div class="ev"><div class="bar"></div><div><b>응답 근거 — Q&A 문안틀 + 거래 조건 저장값</b><p>MOQ·납기는 설정의 공장 저장값('+esc(SEED.factory.moq)+' · '+esc(SEED.factory.lead)+')에서 끼워 넣었어요 '+esc(SEED.factory.note)+'</p></div></div>';
      htm+='<button class="btn primary" style="margin-top:14px" id="r-send">발송 단계로 (답장은 통관 무관 — 검수 생략)</button>';
     }
     out.innerHTML=htm;
     const sb=out.querySelector("#r-send");
     if(sb) sb.onclick=()=>{
-     const d={ id:S.seq++, kind:"reply", from:r.type, reply:r.reply, history:[{st:"draft",at:Date.now()},{st:"ok",at:Date.now()}], status:"ok" };
+     const d={ id:S.seq++, kind:"reply", from:r.type, reply, real, history:[{st:"draft",at:Date.now()},{st:"ok",at:Date.now()}], status:"ok" };
      S.drafts.push(d); save(); go("send/"+d.id);
     };
-   },1200);
+   }, real?200:1200);
   };
   body.appendChild(c);
  };
@@ -538,7 +605,7 @@ function viewCreate(){
   list.slice().reverse().forEach(q=>{
    const tp = q.type || aiReply(q.text).type;
    const r=h('<div class="list-row click"><div class="t"><b>'+esc(q.from)+'</b><span>'+esc(q.text)+'</span></div><span class="pill '+(tp==="통관·라벨"?"warn-tag":"ctr")+'">'+esc(tp)+'</span><button class="btn ai" style="padding:8px 12px">✦ 답장</button></div>');
-   r.querySelector("button").onclick=(e)=>{ e.stopPropagation(); S.pendInq=q.text; save(); switchTab("reply"); };
+   r.querySelector("button").onclick=(e)=>{ e.stopPropagation(); S.pendInq=q.text; save(); paint("reply"); };
    c.appendChild(r);
   });
   c.appendChild(h('<p class="hint" style="margin-top:8px">통관·라벨 유형은 AI가 답하지 않고 전문가에게 가요 · 바이어 연락처는 기록하지 않아요</p>'));
@@ -554,17 +621,63 @@ function viewCreate(){
   };
   body.appendChild(c);
  };
- const painters={label:paintLabel,detail:paintDetail,reply:paintReply,inbox:paintInbox};
- const switchTab=(t)=>{ tabs.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.t===t)); painters[t](); };
- tabs.querySelectorAll(".tab").forEach(b=>{ b.onclick=()=>switchTab(b.dataset.t); });
- paintLabel();
+ const paintIntro=()=>{
+  body.innerHTML="";
+  const c=h('<div class="card" style="max-width:520px"><div class="sec-title">제품소개 1장 — 문안틀 ①</div>\
+   <div class="field"><label>제품</label><select id="in-p">'+opts+'</select></div>\
+   <p class="hint" style="margin-bottom:12px">스펙·인증·수출 이력은 저장값에서 끼워 넣어요. 효능 표현은 자동으로 빠져요</p>\
+   <button class="btn ai block" id="in-go">✦ 소개 초안 만들기</button></div>');
+  c.querySelector("#in-go").onclick=async()=>{
+   const p=product(Number(c.querySelector("#in-p").value));
+   genModal("초안을 만들고 있어요","문안틀 ①에 저장값을 끼워 넣는 중…");
+   const g=await genText(aiIntro(p), "Write a one-page PRODUCT INTRODUCTION for a buyer. Start with the title 'PRODUCT INTRODUCTION — "+p.en+"'. Include a short pitch paragraph and a bullet list of specs. "+factsOf(p));
+   mkTextDraft("intro",{productId:p.id},g);
+  };
+  body.appendChild(c);
+ };
+ const paintProposal=()=>{
+  body.innerHTML="";
+  const c=h('<div class="card" style="max-width:520px"><div class="sec-title">바이어 제안서 — 문안틀 ③</div>\
+   <div class="field"><label>제품</label><select id="pr-p">'+opts+'</select></div>\
+   <div class="field"><label>어디에 내는 제안인가요</label><select id="pr-b"><option>유통</option><option>리테일</option><option>급식</option></select></div>\
+   <p class="hint" style="margin-bottom:12px">MOQ·납기·FOB는 저장값만 써요 — 없는 조건을 지어내지 않아요</p>\
+   <button class="btn ai block" id="pr-go">✦ 제안서 초안 만들기</button></div>');
+  c.querySelector("#pr-go").onclick=async()=>{
+   const p=product(Number(c.querySelector("#pr-p").value)); const buyer=c.querySelector("#pr-b").value;
+   genModal("초안을 만들고 있어요","문안틀 ③ — 대상에 맞춰 쓰는 중…");
+   const who=buyer==="리테일"?"retail chains":buyer==="급식"?"food service / institutional catering":"distributors";
+   const g=await genText(aiProposal(p,buyer), "Write a one-page PARTNERSHIP PROPOSAL from Dongsun Food to "+who+". Structure: title, who it is for, the problem, our answer, proof, terms, closing. "+factsOf(p));
+   mkTextDraft("proposal",{productId:p.id,buyer},g);
+  };
+  body.appendChild(c);
+ };
+ const paintEmail=()=>{
+  body.innerHTML="";
+  const c=h('<div class="card" style="max-width:520px"><div class="sec-title">바이어 이메일 — 문안틀 ④</div>\
+   <div class="field"><label>상황</label><select id="em-s"><option>첫 인사</option><option>샘플 안내</option><option>후속(답 없을 때)</option></select></div>\
+   <div class="field"><label>제품</label><select id="em-p">'+opts+'</select></div>\
+   <p class="hint" style="margin-bottom:12px">바이어 연락처·회사 정보는 입력하지 않아요 (개인정보 원칙)</p>\
+   <button class="btn ai block" id="em-go">✦ 이메일 초안 만들기</button></div>');
+  c.querySelector("#em-go").onclick=async()=>{
+   const p=product(Number(c.querySelector("#em-p").value)); const situRaw=c.querySelector("#em-s").value;
+   const situ=situRaw.indexOf("후속")===0?"후속":situRaw;
+   genModal("초안을 만들고 있어요","문안틀 ④ — 상황에 맞춰 쓰는 중…");
+   const en=situ==="첫 인사"?"a first cold introduction":situ==="샘플 안내"?"a sample-dispatch notice":"a polite follow-up after no reply";
+   const g=await genText(aiEmail(situ,p), "Write a short buyer email: "+en+". First line must be 'Subject: ...'. Then the body, signed 'Dongsun Food Export Team'. "+factsOf(p));
+   mkTextDraft("email",{productId:p.id,situ},g);
+  };
+  body.appendChild(c);
+ };
+ const painters={label:paintLabel,detail:paintDetail,reply:paintReply,inbox:paintInbox,intro:paintIntro,proposal:paintProposal,email:paintEmail};
+ const paint=(t)=>{ painters[t](); body.insertBefore(backBtn(), body.firstChild); };
+ paintHome();
  return v;
 }
 
 /* ---------- 초안 상세 ---------- */
 function viewDraft(id){
  const d=draft(id); if(!d) return viewHome();
- if(d.kind==="reply") return viewSend(id);
+ if(["reply","intro","proposal","email"].includes(d.kind)) return viewSend(id);
  if(d.kind==="detail") return viewDetail(d);
  const p=product(d.productId);
  const v=h('<div></div>');
@@ -848,13 +961,18 @@ function viewStats(){
 function viewSend(id){
  const d=draft(id); if(!d) return viewHome();
  const v=h('<div></div>');
- v.appendChild(h('<div class="topbar"><div><h2 class="page">발송하기 — '+esc(draftName(d))+'</h2><p class="page-sub">'+pillOf(d.status)+' · 메일은 대표님 메일함에서 보내요(시스템이 직접 발송하지 않음)</p></div></div>'));
- if(d.kind!=="reply") v.appendChild(timeline(d));
+ v.appendChild(h('<div class="topbar"><div><h2 class="page">발송하기 — '+esc(draftName(d))+'</h2><p class="page-sub">'+pillOf(d.status)+(d.real?' <span class="pill ai-tag">Claude 생성</span>':"")+' · 메일은 대표님 메일함에서 보내요(시스템이 직접 발송하지 않음)</p></div></div>'));
+ if(["label","detail"].includes(d.kind)) v.appendChild(timeline(d));
  const row=h('<div class="row"></div>');
- const body = d.kind==="reply"? d.reply : d.fields.map(f=>f.k+": "+(f.v||"(비움)")).join("\n");
+ const body = d.reply!=null ? d.reply : d.fields.map(f=>f.k+": "+(f.v||"(비움)")).join("\n");
  const p0=product(d.productId);
- const subject = d.kind==="reply" ? "[Dongsun Food] RE: your inquiry" : "[Dongsun Food] "+(p0?p0.en:"")+(d.kind==="label"?" — label specification":" — product detail sheet");
- const atts = d.kind==="reply" ? (d.from==="인증·서류"?["HACCP 인증서.pdf","제품 규격서_EN.pdf"]:[]) : ["상세페이지_EN.pdf","HACCP 인증서.pdf"];
+ const subject = d.kind==="reply" ? "[Dongsun Food] RE: your inquiry"
+  : d.kind==="email" ? (body.match(/^Subject:\s*(.+)$/m)? body.match(/^Subject:\s*(.+)$/m)[1] : "[Dongsun Food] "+(p0?p0.en:""))
+  : "[Dongsun Food] "+(p0?p0.en:"")+(d.kind==="label"?" — label specification": d.kind==="intro"?" — product introduction": d.kind==="proposal"?" — partnership proposal":" — product detail sheet");
+ const atts = d.kind==="reply" ? (d.from==="인증·서류"?["HACCP 인증서.pdf","제품 규격서_EN.pdf"]:[])
+  : d.kind==="proposal" ? ["제품소개_EN.pdf","HACCP 인증서.pdf","제품 규격서_EN.pdf"]
+  : ["intro","email"].includes(d.kind) ? ["제품 규격서_EN.pdf"]
+  : ["상세페이지_EN.pdf","HACCP 인증서.pdf"];
  const left=h('<div class="card grow"><div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><img src="assets/ic-plane.png" style="width:40px;height:40px;border-radius:12px"><div class="sec-title" style="margin:0">보낼 내용</div></div>'+
   '<div class="lbl-field" style="margin-bottom:10px"><div class="k"><b>메일 제목 제안</b><button class="btn-link" id="s-subj">복사</button></div><div class="v">'+esc(subject)+'</div></div>'+
   '<pre style="background:var(--bg);border-radius:10px;padding:14px;white-space:pre-wrap;font-family:inherit">'+esc(body)+'</pre>'+
@@ -910,6 +1028,21 @@ function viewSend(id){
 function viewDict(){
  const v=h('<div></div>');
  v.appendChild(h('<div class="topbar"><div><h2 class="page">사전 · 설정</h2><p class="page-sub">성분·알레르겐·금지표현의 기준점 — 자료 화면에선 여기 없는 말을 쓸 수 없어요</p></div><div class="sp"></div><button class="btn primary" id="d-new">+ 새 낱말 올리기</button></div>'));
+ // 진짜 AI 연결 (선택)
+ const aic=h('<div class="card" style="margin-bottom:18px"><div class="sec-title" style="display:flex;align-items:center;gap:8px"><span class="grow">진짜 AI 연결 (선택)</span>'+aiPill()+'</div>'+
+  '<p class="hint" style="margin-bottom:10px">Anthropic API 키를 넣으면 작문류(답장·제품소개·제안서·이메일·상세페이지의 소개/스토리)가 진짜 Claude로 생성돼요. 라벨 숫자는 원칙대로 규격서 값만 쓰고, 금지표현·통관 차단은 그대로 작동해요. 키가 없거나 연결이 안 되면 자동으로 시뮬레이션으로 돌아가요.</p>'+
+  (getKey()
+   ? '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="ak-off">연결 해제</button></div>'
+   : '<div class="field"><label>API 키 (sk-ant-… · console.anthropic.com에서 발급)</label><input id="ak-in" type="password" placeholder="sk-ant-api03-…"></div><button class="btn ai" id="ak-on">연결하기</button>')+
+  '<p class="hint" style="margin-top:10px">키는 이 브라우저에만 저장되고 Anthropic으로만 전송돼요. 백업 파일에는 들어가지 않아요. 쓴 만큼 Anthropic에 요금이 붙어요(답장 1건 1원 미만 수준).</p></div>');
+ if(getKey()){ aic.querySelector("#ak-off").onclick=()=>{ setKey(""); toast("연결을 해제했어요 — 시뮬레이션으로 돌아가요"); render(); }; }
+ else{ aic.querySelector("#ak-on").onclick=()=>{ const k=aic.querySelector("#ak-in").value.trim(); if(k.indexOf("sk-ant")!==0){ toast("sk-ant로 시작하는 키를 넣어 주세요", true); return; } setKey(k); toast("연결했어요 — 이제 작문류는 진짜 AI가 써요"); render(); }; }
+ v.appendChild(aic);
+ // 진짜 사용을 위한 다음 단계
+ v.appendChild(h('<div class="card" style="margin-bottom:18px"><div class="sec-title">진짜 사용을 위한 다음 단계</div>'+
+  '<div class="list-row"><span class="pill ai-tag">지금 가능</span><div class="t"><b>진짜 AI 생성</b><span>위에 API 키만 넣으면 바로 — 설치 없음</span></div></div>'+
+  '<div class="list-row"><span class="pill ctr">다음 작업</span><div class="t"><b>여러 사람·여러 기기에서 같이 쓰기</b><span>지금은 이 브라우저에만 저장돼요. 구글 시트를 서버로 붙이면 돼요(요청 주시면 작업)</span></div></div>'+
+  '<div class="list-row"><span class="pill ctr">계약 필요</span><div class="t"><b>메일 자동 발송·알림톡</b><span>발신 도메인·카카오 채널 등록이 필요해서 지금은 복사→직접 발송 방식이에요</span></div></div></div>'));
  const c=h('<div class="card" style="margin-bottom:18px"><div class="sec-title">성분 사전 — 표기를 누르면 수정돼요</div><table class="tbl"><tr><th>한글</th><th>영문 고정 표기</th><th>알레르겐</th></tr></table></div>');
  const tb=c.querySelector("table");
  S.dict.forEach((dd,idx)=>{
