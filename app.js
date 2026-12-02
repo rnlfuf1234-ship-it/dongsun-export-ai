@@ -292,6 +292,13 @@ function viewHome(){
   ec.onclick=()=>go("steps");
   v.appendChild(ec);
  }
+ // 회신 대기 7일 넘은 발송
+ const stale=S.drafts.filter(d=>d.status==="sent" && !d.replied && (Date.now()-d.history[d.history.length-1].at)>7*86400000);
+ if(stale.length){
+  const sn=h('<div class="notice info" style="margin-bottom:18px;cursor:pointer">✉️ <b>회신 대기 '+stale.length+'건</b> — 보낸 지 7일이 지났어요. 후속 이메일을 보내 볼까요? (자료 만들기 → 바이어 이메일 → 후속)</div>');
+  sn.onclick=()=>go("send/"+stale[0].id);
+  v.appendChild(sn);
+ }
  const pf=perfCalc();
  v.appendChild(h('<div class="promo"><div class="inner"><b>이번 달 현지화 시간 <em>절반으로 ↓</em></b><p>도입 전 28시간 → 목표 14시간 · 아낀 시간은 바이어 발굴에 (수치 예시)</p></div></div>'));
  v.appendChild(h('<div class="stats"><div class="cell"><b>'+pf.minutes+'분</b><span>자동 실측 누적</span></div><div class="div"></div><div class="cell"><b>'+pf.inProg+'건</b><span>진행 자료</span></div><div class="div"></div><div class="cell"><b>'+S.perf.contracts+'만원</b><span>분기 계약(예시)</span></div><div class="div"></div><div class="cell"><b>2개국</b><span>미국·베트남</span></div></div>'));
@@ -977,6 +984,29 @@ function openReview(d){
   $("#rv-go").onclick=()=>{ d.rejReason=r; d.rejMemo=memo; statusTo(d,"rej"); S.expertUsed+=0.3; notify("반려 — "+draftName(d)+" · 사유: "+r,"rej","draft/"+d.id); closeModal(); toast("반려했어요 — 사유가 기록됐어요"); render(); };
  };
 }
+function monthlyReport(){
+ const pf=perfCalc(); const now=new Date();
+ const monthStr=now.getFullYear()+"년 "+(now.getMonth()+1)+"월";
+ const mStart=new Date(now.getFullYear(),now.getMonth(),1).getTime();
+ const inMonth=S.drafts.filter(d=>d.history[0].at>=mStart);
+ const sent=S.drafts.filter(d=>d.status==="sent");
+ const sentM=sent.filter(d=>d.history[d.history.length-1].at>=mStart);
+ const repl=sent.filter(d=>d.replied).length;
+ const KINDN={label:"수출 라벨",detail:"상세페이지",intro:"제품소개",proposal:"바이어 제안서",email:"이메일",reply:"Q&A 답장"};
+ const byKind={}; inMonth.forEach(d=>{ byKind[d.kind]=(byKind[d.kind]||0)+1; });
+ if(!S.buyers) S.buyers=[];
+ let t="동선 수출 AI — "+monthStr+" 활동 보고\n(혁신 소상공인 AI 활용지원 STEP2 · ㈜동선식품)\n\n";
+ t+="1. 자료 생성 — 이번 달 "+inMonth.length+"건\n";
+ Object.keys(byKind).forEach(k=>{ t+="   · "+(KINDN[k]||k)+" "+byKind[k]+"건\n"; });
+ t+="2. 발송·회신 — 이번 달 발송 "+sentM.length+"건 (누적 "+sent.length+"건) · 회신 "+repl+"건\n";
+ t+="3. 처리 시간 — 라벨 1건 평균 "+(pf.labelAvg||"—")+(pf.labelAvg?"분":"")+" (도입 전 360분) · 자동 실측 누적 "+pf.minutes+"분\n";
+ t+="4. 품질 — 반려율 "+pf.rejRate+"% (목표 10% 미만)\n";
+ t+="5. 바이어 — "+BUYER_STAGES.map(s=>s+" "+S.buyers.filter(b=>b.stage===s).length+"곳").join(" · ")+"\n";
+ const ex=certsExpiring();
+ if(ex.length) t+="6. 서류 — 유효기한 임박: "+ex.map(c=>c.name+"("+(certDday(c.exp)<0?"만료":"D-"+certDday(c.exp))+")").join(", ")+"\n";
+ t+="\n※ 수치는 상태 전환 시각 자동 실측(S-17) 기준 · 분기 계약 "+S.perf.contracts+" / 목표 "+S.perf.goal+"만원";
+ return t;
+}
 function statsBlock(){
  const pf=perfCalc();
  const el=h('<div></div>');
@@ -997,7 +1027,13 @@ function statsBlock(){
   barWrap.appendChild(h('<div class="bar-g"><span class="bl">'+b[1]+'h</span><i style="height:'+hpx+'px;'+(b[2]?"background:var(--vivid)":"")+'"></i><span class="bm">'+b[0]+'</span></div>'));
  });
  el.appendChild(chart);
- el.appendChild(h('<div class="card"><div class="sec-title">결과보고서</div><p class="hint" style="margin-bottom:12px">상태 전환 시각으로 자동 실측한 기록(타이머 없음 — S-17). 2개국 2품목 적용결과표로 내보내요.</p><button class="btn primary" id="st-x">적용결과표 내려받기 (CSV)</button></div>'));
+ el.appendChild(h('<div class="card"><div class="sec-title">결과보고서</div><p class="hint" style="margin-bottom:12px">상태 전환 시각으로 자동 실측한 기록(타이머 없음 — S-17). 월간 보고는 멘토·지원사업 증빙에 바로 붙여요.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="st-m">월간 보고 만들기</button><button class="btn ghost" id="st-x">적용결과표 내려받기 (CSV)</button></div></div>'));
+ el.querySelector("#st-m").onclick=()=>{
+  const t=monthlyReport();
+  modal('<h3>월간 활동 보고</h3><p class="m-body">숫자는 전부 자동 집계예요 — 복사해서 멘토링 일지·증빙에 붙여요</p><pre style="background:var(--bg);border-radius:10px;padding:14px;white-space:pre-wrap;font-family:inherit;font-size:13px;max-height:320px;overflow:auto">'+esc(t)+'</pre><div class="m-btns"><button class="btn sub" onclick="closeModal()">닫기</button><button class="btn ghost" id="mr-dl">텍스트로 내려받기</button><button class="btn primary" id="mr-cp">복사하기</button></div>');
+  $("#mr-cp").onclick=()=>{ navigator.clipboard&&navigator.clipboard.writeText(t); toast("보고 내용이 복사됐어요"); };
+  $("#mr-dl").onclick=()=>{ const a=document.createElement("a"); a.href="data:text/plain;charset=utf-8,"+encodeURIComponent(t); a.download="월간보고.txt"; a.click(); };
+ };
  el.querySelector("#st-x").onclick=()=>{
   let csv="자료,종류,상태,걸린 시간(분)\n";
   S.drafts.forEach(d=>{ const mins=Math.round((d.history[d.history.length-1].at-d.history[0].at)/60000); csv+=draftName(d)+","+d.kind+","+ST_LABEL[d.status][0]+","+mins+"\n"; });
@@ -1150,7 +1186,9 @@ function viewDict(){
  v.appendChild(h('<div class="card" style="margin-bottom:18px"><div class="sec-title">진짜 사용을 위한 다음 단계</div>'+
   '<div class="list-row"><span class="pill ai-tag">지금 가능</span><div class="t"><b>진짜 AI 생성</b><span>위에 API 키만 넣으면 바로 — 설치 없음</span></div></div>'+
   '<div class="list-row"><span class="pill ai-tag">지금 가능</span><div class="t"><b>여러 사람·여러 기기에서 같이 쓰기</b><span>위 카드에서 구글 시트 서버 설치 5분이면 돼요</span></div></div>'+
-  '<div class="list-row"><span class="pill ctr">계약 필요</span><div class="t"><b>메일 자동 발송·알림톡</b><span>발신 도메인·카카오 채널 등록이 필요해서 지금은 복사→직접 발송 방식이에요</span></div></div></div>'));
+  '<div class="list-row"><span class="pill ctr">계약 필요</span><div class="t"><b>메일 자동 발송·알림톡</b><span>발신 도메인·카카오 채널 등록이 필요해서 지금은 복사→직접 발송 방식이에요</span></div></div>'+
+  '<button class="btn sub" id="guide-again" style="margin-top:10px">처음 안내 다시 보기</button></div>'));
+ v.querySelector("#guide-again").onclick=()=>showGuide();
  const c=h('<div class="card" style="margin-bottom:18px"><div class="sec-title">성분 사전 — 표기를 누르면 수정돼요</div><table class="tbl"><tr><th>한글</th><th>영문 고정 표기</th><th>알레르겐</th></tr></table></div>');
  const tb=c.querySelector("table");
  S.dict.forEach((dd,idx)=>{
@@ -1314,6 +1352,9 @@ function openBuyer(b){
   '<div class="field"><label>유형</label><select id="bu-t"><option'+(b&&b.type==="유통"?" selected":"")+'>유통</option><option'+(b&&b.type==="리테일"?" selected":"")+'>리테일</option><option'+(b&&b.type==="급식"?" selected":"")+'>급식</option></select></div>'+
   '<div class="field"><label>단계</label><select id="bu-s">'+BUYER_STAGES.map(s=>'<option'+(b&&b.stage===s?" selected":"")+'>'+s+'</option>').join("")+'</select></div>'+
   '<div class="field"><label>메모 (선택)</label><textarea id="bu-m" rows="2" placeholder="예: 11월 샘플 발송, 12월 중 회신 예정">'+(b?esc(b.note||""):"")+'</textarea></div>'+
+  (isNew?"":(function(){ const sd=S.drafts.filter(x=>x.buyerId===b.id);
+   return sd.length? '<div class="sec-title" style="font-size:13px">이 회사에 보낸 자료 '+sd.length+'건</div>'+sd.map(x=>'<div class="list-row" style="padding:7px 0"><div class="t"><b style="font-size:13px">'+esc(draftName(x))+'</b><span>'+ago(x.history[x.history.length-1].at)+' · '+(x.replied?"회신 옴":"회신 대기")+'</span></div></div>').join("")
+   : '<p class="hint" style="margin-bottom:8px">아직 이 회사로 기록된 발송이 없어요 — 발송할 때 "어느 바이어에게"를 고르면 여기 쌓여요</p>'; })())+
   '<div class="m-btns">'+(isNew?"":'<button class="btn danger-ghost" id="bu-del">지우기</button>')+'<button class="btn sub" onclick="closeModal()">취소</button><button class="btn primary" id="bu-go">'+(isNew?"기록":"저장")+'</button></div>');
  $("#bu-go").onclick=()=>{
   const name=$("#bu-n").value.trim(); if(!name){ toast("회사 이름을 적어 주세요", true); return; }
